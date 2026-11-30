@@ -51,15 +51,15 @@ ghosttack --version            print the version
 your architecture and replaces the binary in place:
 
 ```shell
-ghosttack --self-update
+sudo ghosttack --self-update
 ```
 
 It writes the new binary beside the old one and renames it over the top, which is atomic and works on a file that is
 currently executing. Nothing is moved into place until the download has arrived whole, looks like a macOS binary, and
 matches its SHA-256 in the `SHA256SUMS` published with the release — so a flaky connection can't leave you with a
 ghosttack that won't start. A release without that file, or a hash that doesn't line up, stops the update rather than
-falling back to a weaker check. If the install directory isn't yours to write to it'll say so, and
-`sudo ghosttack --self-update` finishes the job.
+falling back to a weaker check. The install above puts ghosttack in `/usr/local/bin`, which isn't yours to write to, so
+the update needs `sudo` — without it you'll get a permission error instead of a new binary.
 
 To check a download by hand:
 

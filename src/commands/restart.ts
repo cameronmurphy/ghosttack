@@ -28,7 +28,7 @@ export async function cmdRestart(argv: string[]) {
 
   for (const pane of live) {
     try {
-      Deno.kill(pane.pid!, 'SIGTERM');
+      process.kill(pane.pid!, 'SIGTERM');
       console.log(`ghosttack: restarting ${pane.key} (pid ${pane.pid})`);
     } catch (e) {
       console.error(`ghosttack: could not signal ${pane.key}: ${e}`);
@@ -36,7 +36,6 @@ export async function cmdRestart(argv: string[]) {
   }
 
   console.log(
-    `\nghosttack: ${live.length} pane(s) will relaunch` +
-      (skipped ? `; ${skipped} left alone (not supervised).` : '.'),
+    `\nghosttack: ${live.length} pane(s) will relaunch` + (skipped ? `; ${skipped} left alone (not supervised).` : '.'),
   );
 }

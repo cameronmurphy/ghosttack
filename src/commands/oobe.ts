@@ -1,3 +1,4 @@
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { EXAMPLE_STACK } from '../example.ts';
 import { DEFAULT_STACK, listStacks, stackDir, stackPath, tilde } from '../paths.ts';
 
@@ -10,13 +11,13 @@ export async function cmdOobe() {
   const dir = stackDir();
   const examplePath = stackPath('example');
 
-  await Deno.mkdir(dir, { recursive: true });
+  await mkdir(dir, { recursive: true });
 
   let wrote = false;
   try {
-    await Deno.stat(examplePath);
+    await stat(examplePath);
   } catch {
-    await Deno.writeTextFile(examplePath, EXAMPLE_STACK);
+    await writeFile(examplePath, EXAMPLE_STACK);
     wrote = true;
   }
 
@@ -26,9 +27,7 @@ export async function cmdOobe() {
   console.log(`stacks live in  ${tilde(dir)}`);
 
   if (wrote) {
-    console.log(
-      '\nwrote example.toml — two tabs, one with a split and a nested split.',
-    );
+    console.log('\nwrote example.toml — two tabs, one with a split and a nested split.');
   }
 
   if (stacks.length) {

@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
+import { chmod, rename, rm, writeFile } from 'node:fs/promises';
 import { fail } from './errors.ts';
-import { tilde } from './paths.ts';
+import { runningFromSource, tilde } from './paths.ts';
 import { VERSION } from './version.ts';
 
 const REPO = 'cameronmurphy/ghosttack';
@@ -31,7 +33,11 @@ export const looksExecutable = (bytes: Uint8Array): boolean => MAGIC.some((m) =>
 
 /** Compare two x.y.z versions. Positive when a is newer than b. */
 export function compareVersions(a: string, b: string): number {
-  const parts = (v: string) => v.replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const parts = (v: string) =>
+    v
+      .replace(/^v/, '')
+      .split('.')
+      .map((n) => parseInt(n, 10) || 0);
   const [x, y] = [parts(a), parts(b)];
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
     const d = (x[i] ?? 0) - (y[i] ?? 0);
@@ -40,13 +46,25 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
+/** Node's names for CPUs and OSes, mapped onto the target triples releases are named by. */
+const ARCHES: Record<string, string> = { arm64: 'aarch64', x64: 'x86_64' };
+const OSES: Record<string, string> = { darwin: 'apple-darwin', linux: 'unknown-linux-gnu' };
+
+/**
+ * This machine's target triple, e.g. aarch64-apple-darwin.
+ *
+ * Releases have always been named by triple, and an installed ghosttack looks
+ * for its own, so the names stay what they were whatever builds them.
+ */
+export const hostTarget = (arch: string = process.arch, platform: string = process.platform): string =>
+  `${ARCHES[arch] ?? arch}-${OSES[platform] ?? platform}`;
+
 /** The release asset this machine needs. */
-export const assetName = (target = Deno.build.target): string => `ghosttack-${target}`;
+export const assetName = (target = hostTarget()): string => `ghosttack-${target}`;
 
 /** Hex SHA-256 of a downloaded binary. */
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', bytes as BufferSource);
-  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return createHash('sha256').update(bytes).digest('hex');
 }
 
 /**
@@ -74,7 +92,7 @@ async function fetchLatest(): Promise<Release> {
   if (!res!.ok) {
     fail(`GitHub returned ${res!.status} ${res!.statusText} looking for the latest release.`);
   }
-  return await res!.json() as Release;
+  return (await res!.json()) as Release;
 }
 
 /**
@@ -88,16 +106,15 @@ async function fetchLatest(): Promise<Release> {
 export async function cmdSelfUpdate(argv: string[]) {
   const dryRun = argv.includes('--dry-run');
 
-  // A script has no binary to replace, and reinstalling is how a JSR install
-  // moves forward. Say which one this is rather than failing further in.
-  if (Deno.execPath().endsWith('/deno')) {
+  // A script has no binary to replace. Say so rather than failing further in.
+  if (runningFromSource()) {
     fail(
       'ghosttack is running from source, so there is no binary to replace.\n' +
-        'Installed from JSR? Re-run: deno install -Ag -n ghosttack jsr:@camurphy/ghosttack',
+        'Pull the latest source instead, or install a release binary.',
     );
   }
 
-  const target = Deno.execPath();
+  const target = process.execPath;
   const release = await fetchLatest();
   const latest = release.tag_name.replace(/^v/, '');
 
@@ -145,20 +162,21 @@ export async function cmdSelfUpdate(argv: string[]) {
 
   const actual = await sha256Hex(bytes);
   if (actual !== expected) {
-    fail(
-      `checksum mismatch for ${wanted} — leaving ghosttack alone.\n` +
-        `  expected ${expected}\n  got      ${actual}`,
-    );
+    fail(`checksum mismatch for ${wanted} — leaving ghosttack alone.\n  expected ${expected}\n  got      ${actual}`);
   }
 
   // Beside the target, so the rename stays on one filesystem and stays atomic.
   const staged = `${target}.new`;
   try {
-    await Deno.writeFile(staged, bytes, { mode: 0o755 });
-    await Deno.rename(staged, target);
+    await writeFile(staged, bytes, { mode: 0o755 });
+    // writeFile only applies the mode to a file it creates; a leftover from an
+    // earlier failed update would keep whatever it had.
+    await chmod(staged, 0o755);
+    await rename(staged, target);
   } catch (e) {
-    await Deno.remove(staged).catch(() => {});
-    if (e instanceof Deno.errors.PermissionDenied) {
+    await rm(staged, { force: true }).catch(() => {});
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'EACCES' || code === 'EPERM') {
       fail(`no permission to write ${tilde(target)}. Try: sudo ghosttack --self-update`);
     }
     throw e;

@@ -17,10 +17,10 @@ jobs:
       - name: Install
         uses: ./.github/actions/install
       - name: Check formatting
-        run: deno fmt --check
+        run: bun run format:check
       - name: Lint code
-        run: deno lint
+        run: bun run lint
       - name: Type check
-        run: deno task check
+        run: bun run check
       - name: Run test suite
-        run: deno task test
+        run: bun run test

@@ -1,18 +1,24 @@
-import { assertEquals } from '@std/assert';
+import { afterAll, expect, test } from 'bun:test';
+import { readdirSync, rmSync } from 'node:fs';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // Point the state layer at a scratch directory before importing it.
-const DIR = await Deno.makeTempDir({ prefix: 'ghosttack-state-' });
-Deno.env.set('GHOSTTACK_STATE_DIR', DIR);
+const DIR = await mkdtemp(join(tmpdir(), 'ghosttack-state-'));
+process.env.GHOSTTACK_STATE_DIR = DIR;
 
-const { clearState, paneKey, readState, writeState } = await import(
-  '../src/state.ts'
-);
+const { clearState, paneKey, readState, writeState } = await import('../src/state.ts');
 
-const pane = (key: string, supervisor: number, over: Partial<{
-  pid: number | null;
-  supervised: boolean;
-  shell: boolean;
-}> = {}) => ({
+const pane = (
+  key: string,
+  supervisor: number,
+  over: Partial<{
+    pid: number | null;
+    supervised: boolean;
+    shell: boolean;
+  }> = {},
+) => ({
   key,
   stack: 'demo',
   tab: key,
@@ -30,55 +36,53 @@ const pane = (key: string, supervisor: number, over: Partial<{
 /** A pid that is certainly not running. */
 const DEAD = 2 ** 22 - 1;
 
-Deno.test('paneKey is stable and unique per pane', () => {
-  assertEquals(paneKey('demo', 'api', 0), 'demo.api.0');
-  assertEquals(paneKey('demo', 'api', 1), 'demo.api.1');
+test('paneKey is stable and unique per pane', () => {
+  expect(paneKey('demo', 'api', 0)).toEqual('demo.api.0');
+  expect(paneKey('demo', 'api', 1)).toEqual('demo.api.1');
 });
 
-Deno.test('a pane with a live supervisor reads back as up', async () => {
-  await writeState(pane('live', Deno.pid));
+test('a pane with a live supervisor reads back as up', async () => {
+  await writeState(pane('live', process.pid));
   const state = await readState();
-  assertEquals(state.map((s) => s.key), ['live']);
+  expect(state.map((s) => s.key)).toEqual(['live']);
   await clearState('live');
 });
 
-Deno.test('a pane at a shell is still live', async () => {
+test('a pane at a shell is still live', async () => {
   // The old behaviour keyed liveness off a running command, so a shell pane
   // reported as down even though the pane was plainly there.
-  await writeState(pane('shell', Deno.pid, { pid: null, shell: true }));
+  await writeState(pane('shell', process.pid, { pid: null, shell: true }));
   const state = await readState();
-  assertEquals(state.length, 1);
-  assertEquals(state[0].shell, true);
+  expect(state.length).toEqual(1);
+  expect(state[0].shell).toEqual(true);
   await clearState('shell');
 });
 
-Deno.test('records from dead supervisors are pruned from disk', async () => {
+test('records from dead supervisors are pruned from disk', async () => {
   await writeState(pane('ghost', DEAD));
-  await writeState(pane('alive', Deno.pid));
+  await writeState(pane('alive', process.pid));
 
-  assertEquals((await readState()).map((s) => s.key), ['alive']);
+  expect((await readState()).map((s) => s.key)).toEqual(['alive']);
 
   // The stale record is gone, not merely filtered out of the result.
-  const left = [...Deno.readDirSync(DIR)].map((e) => e.name).sort();
-  assertEquals(left, ['alive.json']);
+  const left = readdirSync(DIR).sort();
+  expect(left).toEqual(['alive.json']);
   await clearState('alive');
 });
 
-Deno.test('corrupt records are discarded rather than crashing the read', async () => {
-  await Deno.writeTextFile(`${DIR}/broken.json`, '{not json');
-  await writeState(pane('ok', Deno.pid));
+test('corrupt records are discarded rather than crashing the read', async () => {
+  await writeFile(`${DIR}/broken.json`, '{not json');
+  await writeState(pane('ok', process.pid));
 
-  assertEquals((await readState()).map((s) => s.key), ['ok']);
-  assertEquals([...Deno.readDirSync(DIR)].map((e) => e.name), ['ok.json']);
+  expect((await readState()).map((s) => s.key)).toEqual(['ok']);
+  expect(readdirSync(DIR)).toEqual(['ok.json']);
   await clearState('ok');
 });
 
-Deno.test('reading an empty state directory yields nothing', async () => {
-  assertEquals(await readState(), []);
+test('reading an empty state directory yields nothing', async () => {
+  expect(await readState()).toEqual([]);
 });
 
-globalThis.addEventListener('unload', () => {
-  try {
-    Deno.removeSync(DIR, { recursive: true });
-  } catch { /* best effort */ }
+afterAll(() => {
+  rmSync(DIR, { recursive: true, force: true });
 });

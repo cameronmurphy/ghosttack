@@ -63,10 +63,7 @@ export function colorEmoji(value: string, where: string): string {
   if (Object.hasOwn(PALETTE, key)) return PALETTE[key as ColorName].emoji;
   if (HEX.test(key)) return PALETTE[nearest(key)].emoji;
 
-  fail(
-    `${where}: color must be a hex value or one of ` +
-      `${COLOR_NAMES.join(', ')} — got "${value}"`,
-  );
+  fail(`${where}: color must be a hex value or one of ${COLOR_NAMES.join(', ')} — got "${value}"`);
 }
 
 /** Validate a hex value used for a pane background tint. */

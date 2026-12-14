@@ -1,3 +1,4 @@
+import { isatty } from 'node:tty';
 import { buildAppleScript } from '../applescript.ts';
 import { loadStack, paneCount } from '../config.ts';
 import { fail } from '../errors.ts';
@@ -16,10 +17,10 @@ const FLAGS = ['--dry-run', '--close', '--no-close', '--stay', '--no-stay'];
  * happened to be looking at. A terminal on stdin is what separates the two.
  */
 function originBlocker(): string | null {
-  if (Deno.env.get('TERM_PROGRAM') !== 'ghostty') {
+  if (process.env.TERM_PROGRAM !== 'ghostty') {
     return 'not running under Ghostty, so there is no tab of ours';
   }
-  if (!Deno.stdin.isTerminal()) {
+  if (!isatty(0)) {
     return "no interactive terminal, so the launching tab can't be identified";
   }
   return null;
@@ -71,19 +72,20 @@ export async function cmdUp(name: string, argv: string[]) {
     return;
   }
 
-  const { success, stderr } = await new Deno.Command('osascript', {
-    args: ['-e', script],
-  }).output();
+  const osascript = Bun.spawn(['osascript', '-e', script], {
+    stdin: 'inherit',
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const [code, stderr] = await Promise.all([osascript.exited, new Response(osascript.stderr).text()]);
 
-  if (!success) {
+  if (code !== 0) {
     fail(
-      `osascript failed: ${new TextDecoder().decode(stderr).trim()}\n\n` +
+      `osascript failed: ${stderr.trim()}\n\n` +
         `If this is a permissions error, macOS needs to allow this terminal\n` +
         `to control Ghostty: System Settings > Privacy & Security > Automation.`,
     );
   }
 
-  console.log(
-    `ghosttack: ${name} — ${stack.tabs.length} tab(s), ${paneCount(stack)} pane(s).`,
-  );
+  console.log(`ghosttack: ${name} — ${stack.tabs.length} tab(s), ${paneCount(stack)} pane(s).`);
 }

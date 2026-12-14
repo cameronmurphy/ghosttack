@@ -26,25 +26,14 @@ export type BuildOptions = {
  * Ghostty 1.3 exposes a real AppleScript dictionary, so tabs and splits are
  * created through supported API calls rather than synthetic keystrokes.
  */
-export function buildAppleScript(
-  self: string,
-  stack: Stack,
-  opts: BuildOptions = {},
-): string {
-  const L: string[] = [
-    'tell application "Ghostty"',
-    '  activate',
-    '  set hadWindow to (count of windows) > 0',
-  ];
+export function buildAppleScript(self: string, stack: Stack, opts: BuildOptions = {}): string {
+  const L: string[] = ['tell application "Ghostty"', '  activate', '  set hadWindow to (count of windows) > 0'];
 
   // Grab the launching tab before any new ones exist, while it is still the
   // selected tab of the front window. There is no env var naming the surface a
   // process is running in, so position is the only handle on it.
   if (opts.closeOrigin || opts.selectOrigin) {
-    L.push(
-      '  set originTab to missing value',
-      '  if hadWindow then set originTab to selected tab of front window',
-    );
+    L.push('  set originTab to missing value', '  if hadWindow then set originTab to selected tab of front window');
   }
 
   const surface = (dir: string, command: string) => [
@@ -82,23 +71,13 @@ export function buildAppleScript(
     // Title the tab through Ghostty rather than an OSC escape. A shell that
     // sets its own title on every prompt — fish_title, zsh precmd — overwrites
     // anything the pane emits; this override outlives it.
-    L.push(
-      `  perform action "set_tab_title:${esc(tabTitle(t))}" on ${pane(0)}`,
-    );
+    L.push(`  perform action "set_tab_title:${esc(tabTitle(t))}" on ${pane(0)}`);
 
     // Depth-first, so the pane being divided always exists already.
     for (const { split, index, parent } of walkSplits(t.split)) {
       L.push('');
-      L.push(
-        ...surface(
-          split.dir,
-          `${sh(self)} pane ${sh(stack.name)} ${sh(t.name)} ${index}`,
-        ),
-      );
-      L.push(
-        `  set ${pane(index)} to split ${pane(parent)} ` +
-          `direction ${split.direction} with configuration cfg`,
-      );
+      L.push(...surface(split.dir, `${sh(self)} pane ${sh(stack.name)} ${sh(t.name)} ${index}`));
+      L.push(`  set ${pane(index)} to split ${pane(parent)} direction ${split.direction} with configuration cfg`);
     }
   });
 

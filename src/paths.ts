@@ -1,22 +1,27 @@
-import { fromFileUrl, join } from '@std/path';
+import { realpathSync } from 'node:fs';
+import { readdir, stat } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 
-export const HOME = Deno.env.get('HOME') ?? '';
+export const HOME = process.env.HOME ?? '';
+
+/** Run as a script by bun, rather than as a compiled ghosttack binary. */
+export const runningFromSource = (): boolean => basename(process.execPath) === 'bun';
 
 /**
  * Absolute path to ghosttack itself.
  *
- * When compiled, execPath() is the ghosttack binary; when run as a script it
- * is the deno binary, so fall back to this module's own location.
+ * When compiled, execPath is the ghosttack binary; when run as a script it
+ * is the bun binary, so fall back to this module's own location.
  *
- * execPath() does not resolve symlinks, so a ghosttack symlinked onto PATH
+ * execPath does not resolve symlinks, so a ghosttack symlinked onto PATH
  * would otherwise report /opt/homebrew/bin — and look for stacks there
  * instead of beside the real binary.
  */
 export function selfPath(): string {
-  const exec = Deno.execPath();
-  const self = exec.endsWith('/deno') ? fromFileUrl(new URL('../main.ts', import.meta.url)) : exec;
+  const exec = process.execPath;
+  const self = runningFromSource() ? join(import.meta.dir, '..', 'main.ts') : exec;
   try {
-    return Deno.realPathSync(self);
+    return realpathSync(self);
   } catch {
     return self;
   }
@@ -30,8 +35,7 @@ export function selfPath(): string {
  * overrides both, which is also what the tests use.
  */
 export const stackDir = (): string =>
-  Deno.env.get('GHOSTTACK_CONFIG_DIR') ??
-    join(Deno.env.get('XDG_CONFIG_HOME') ?? join(HOME, '.config'), 'ghosttack');
+  process.env.GHOSTTACK_CONFIG_DIR ?? join(process.env.XDG_CONFIG_HOME ?? join(HOME, '.config'), 'ghosttack');
 
 export const stackPath = (name: string): string => join(stackDir(), `${name}.toml`);
 
@@ -40,7 +44,7 @@ export const DEFAULT_STACK = 'default';
 
 export async function stackExists(name: string): Promise<boolean> {
   try {
-    return (await Deno.stat(stackPath(name))).isFile;
+    return (await stat(stackPath(name))).isFile();
   } catch {
     return false;
   }
@@ -50,8 +54,8 @@ export async function stackExists(name: string): Promise<boolean> {
 export async function listStacks(): Promise<string[]> {
   const out: string[] = [];
   try {
-    for await (const entry of Deno.readDir(stackDir())) {
-      if (entry.isFile && entry.name.endsWith('.toml')) {
+    for (const entry of await readdir(stackDir(), { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith('.toml')) {
         out.push(entry.name.slice(0, -5));
       }
     }
@@ -68,4 +72,4 @@ export function expandHome(p: string): string {
 }
 
 /** Render a path for display, shortening $HOME back to ~. */
-export const tilde = (p: string): string => HOME && p.startsWith(HOME) ? `~${p.slice(HOME.length)}` : p;
+export const tilde = (p: string): string => (HOME && p.startsWith(HOME) ? `~${p.slice(HOME.length)}` : p);

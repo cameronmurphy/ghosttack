@@ -32,11 +32,7 @@ export async function cmdRun(stackName: string, tabName: string) {
 }
 
 /** Run one of a tab's splits. This is what a generated split executes. */
-export async function cmdPane(
-  stackName: string,
-  tabName: string,
-  index: string,
-) {
+export async function cmdPane(stackName: string, tabName: string, index: string) {
   const stack = await loadStack(stackName);
   const tab = findTab(stack, tabName);
 

@@ -1,10 +1,10 @@
-import { assert, assertEquals, assertThrows } from '@std/assert';
+import { expect, test } from 'bun:test';
 import { paneCount, parseStack, resumeCommand, supervises, tabCommand, tabPanes, tabTitle } from '../src/config.ts';
 import { GhosttackError } from '../src/errors.ts';
 
-const HOME = Deno.env.get('HOME')!;
+const HOME = process.env.HOME as string;
 
-Deno.test('parses tabs and splits', () => {
+test('parses tabs and splits', () => {
   const stack = parseStack(
     'demo',
     `
@@ -27,12 +27,12 @@ name = "scratch"
 `,
   );
 
-  assertEquals(stack.tabs.length, 2);
-  assertEquals(stack.tabs[0].split.length, 2);
-  assertEquals(paneCount(stack), 4);
+  expect(stack.tabs.length).toEqual(2);
+  expect(stack.tabs[0].split.length).toEqual(2);
+  expect(paneCount(stack)).toEqual(4);
 });
 
-Deno.test('dir precedence is split, then tab, then stack', () => {
+test('dir precedence is split, then tab, then stack', () => {
   const stack = parseStack(
     'demo',
     `
@@ -54,66 +54,56 @@ dir  = "~/tab"
 `,
   );
 
-  assertEquals(stack.tabs[0].dir, `${HOME}/stack`);
-  assertEquals(stack.tabs[1].dir, `${HOME}/tab`);
+  expect(stack.tabs[0].dir).toEqual(`${HOME}/stack`);
+  expect(stack.tabs[1].dir).toEqual(`${HOME}/tab`);
   // A split with no dir of its own follows its tab, not the stack.
-  assertEquals(stack.tabs[1].split[0].dir, `${HOME}/tab`);
-  assertEquals(stack.tabs[1].split[1].dir, `${HOME}/split`);
+  expect(stack.tabs[1].split[0].dir).toEqual(`${HOME}/tab`);
+  expect(stack.tabs[1].split[1].dir).toEqual(`${HOME}/split`);
 });
 
-Deno.test('unnamed tabs get positional names', () => {
+test('unnamed tabs get positional names', () => {
   const stack = parseStack('demo', `[[tab]]\n\n[[tab]]\n`);
-  assertEquals(stack.tabs.map((t) => t.name), ['tab1', 'tab2']);
+  expect(stack.tabs.map((t) => t.name)).toEqual(['tab1', 'tab2']);
 });
 
-Deno.test('a bare ~ expands to the home directory', () => {
+test('a bare ~ expands to the home directory', () => {
   const stack = parseStack('demo', `dir = "~"\n[[tab]]\nname = "a"\n`);
-  assertEquals(stack.tabs[0].dir, HOME);
+  expect(stack.tabs[0].dir).toEqual(HOME);
 });
 
-Deno.test('rejects a stack with no tabs', () => {
-  assertThrows(() => parseStack('demo', `dir = "~"`), GhosttackError, 'no [[tab]]');
+test('rejects a stack with no tabs', () => {
+  expect(() => parseStack('demo', `dir = "~"`)).toThrow(GhosttackError);
+  expect(() => parseStack('demo', `dir = "~"`)).toThrow('no [[tab]]');
 });
 
-Deno.test('rejects duplicate tab names', () => {
-  assertThrows(
-    () => parseStack('demo', `[[tab]]\nname="a"\n\n[[tab]]\nname="a"\n`),
+test('rejects duplicate tab names', () => {
+  expect(() => parseStack('demo', `[[tab]]\nname="a"\n\n[[tab]]\nname="a"\n`)).toThrow(GhosttackError);
+  expect(() => parseStack('demo', `[[tab]]\nname="a"\n\n[[tab]]\nname="a"\n`)).toThrow('duplicate tab name');
+});
+
+test('rejects an unknown split direction', () => {
+  expect(() => parseStack('demo', `[[tab]]\nname="a"\n  [[tab.split]]\n  direction = "sideways"\n`)).toThrow(
     GhosttackError,
-    'duplicate tab name',
   );
-});
-
-Deno.test('rejects an unknown split direction', () => {
-  assertThrows(
-    () =>
-      parseStack(
-        'demo',
-        `[[tab]]\nname="a"\n  [[tab.split]]\n  direction = "sideways"\n`,
-      ),
-    GhosttackError,
+  expect(() => parseStack('demo', `[[tab]]\nname="a"\n  [[tab.split]]\n  direction = "sideways"\n`)).toThrow(
     'direction must be one of',
   );
 });
 
-Deno.test('rejects invalid TOML with the stack name attached', () => {
-  const e = assertThrows(
-    () => parseStack('webapp', `[[tab]\nname=`),
-    GhosttackError,
-  );
-  assert((e as Error).message.includes('webapp.toml'));
+test('rejects invalid TOML with the stack name attached', () => {
+  const parse = () => parseStack('webapp', `[[tab]\nname=`);
+  expect(parse).toThrow(GhosttackError);
+  expect(parse).toThrow('webapp.toml');
 });
 
-Deno.test('icon prefixes the tab title', () => {
-  const stack = parseStack(
-    'demo',
-    `[[tab]]\nname="api"\nicon="🔵"\n\n[[tab]]\nname="bare"\n`,
-  );
-  assertEquals(tabTitle(stack.tabs[0]), '🔵 api');
+test('icon prefixes the tab title', () => {
+  const stack = parseStack('demo', `[[tab]]\nname="api"\nicon="🔵"\n\n[[tab]]\nname="bare"\n`);
+  expect(tabTitle(stack.tabs[0])).toEqual('🔵 api');
   // No icon means the title is just the name — no stray leading space.
-  assertEquals(tabTitle(stack.tabs[1]), 'bare');
+  expect(tabTitle(stack.tabs[1])).toEqual('bare');
 });
 
-Deno.test('keep is readable per tab and per split', () => {
+test('keep is readable per tab and per split', () => {
   const stack = parseStack(
     'demo',
     `[[tab]]
@@ -126,18 +116,18 @@ keep = false
   direction = "left"
 `,
   );
-  assertEquals(stack.tabs[0].keep, false);
-  assertEquals(stack.tabs[0].split[0].keep, false);
+  expect(stack.tabs[0].keep).toEqual(false);
+  expect(stack.tabs[0].split[0].keep).toEqual(false);
   // Unset stays undefined so the command layer can pick the default.
-  assertEquals(stack.tabs[0].split[1].keep, undefined);
+  expect(stack.tabs[0].split[1].keep).toEqual(undefined);
 });
 
-Deno.test('a tab with no command runs a shell', () => {
+test('a tab with no command runs a shell', () => {
   const stack = parseStack('demo', `[[tab]]\nname="plain"\n`);
-  assertEquals(tabCommand(stack.tabs[0]), null);
+  expect(tabCommand(stack.tabs[0])).toEqual(null);
 });
 
-Deno.test('resume decides whether a pane comes back', () => {
+test('resume decides whether a pane comes back', () => {
   const stack = parseStack(
     'demo',
     `[[tab]]
@@ -162,20 +152,20 @@ command = "bin/dev"
   );
   const [same, different, off, unset] = stack.tabs;
 
-  assertEquals(supervises(same.resume), true);
-  assertEquals(supervises(different.resume), true);
-  assertEquals(supervises(off.resume), false);
-  assertEquals(supervises(unset.resume), false);
+  expect(supervises(same.resume)).toEqual(true);
+  expect(supervises(different.resume)).toEqual(true);
+  expect(supervises(off.resume)).toEqual(false);
+  expect(supervises(unset.resume)).toEqual(false);
 
   // `resume = true` means "come back", not "come back differently" — the pane
   // layer reuses the original command, so there's nothing to override with.
-  assertEquals(resumeCommand(same.resume), undefined);
-  assertEquals(resumeCommand(different.resume), 'resume-session');
-  assertEquals(resumeCommand(off.resume), undefined);
-  assertEquals(resumeCommand(unset.resume), undefined);
+  expect(resumeCommand(same.resume)).toEqual(undefined);
+  expect(resumeCommand(different.resume)).toEqual('resume-session');
+  expect(resumeCommand(off.resume)).toEqual(undefined);
+  expect(resumeCommand(unset.resume)).toEqual(undefined);
 });
 
-Deno.test('resume works per split as well as per tab', () => {
+test('resume works per split as well as per tab', () => {
   const stack = parseStack(
     'demo',
     `[[tab]]
@@ -189,25 +179,23 @@ name = "a"
   command = "tail -f log"
 `,
   );
-  assertEquals(supervises(stack.tabs[0].split[0].resume), true);
-  assertEquals(supervises(stack.tabs[0].split[1].resume), false);
+  expect(supervises(stack.tabs[0].split[0].resume)).toEqual(true);
+  expect(supervises(stack.tabs[0].split[1].resume)).toEqual(false);
 });
 
-Deno.test('rejects a resume that is neither a boolean nor a command', () => {
-  assertThrows(
-    () => parseStack('demo', `[[tab]]\nname="a"\nresume=3\n`),
-    GhosttackError,
+test('rejects a resume that is neither a boolean nor a command', () => {
+  expect(() => parseStack('demo', `[[tab]]\nname="a"\nresume=3\n`)).toThrow(GhosttackError);
+  expect(() => parseStack('demo', `[[tab]]\nname="a"\nresume=3\n`)).toThrow(
     'resume must be true, false, or a command string',
   );
   // An empty string would silently mean "come back with nothing".
-  assertThrows(
-    () => parseStack('demo', `[[tab]]\nname="a"\nresume="  "\n`),
-    GhosttackError,
+  expect(() => parseStack('demo', `[[tab]]\nname="a"\nresume="  "\n`)).toThrow(GhosttackError);
+  expect(() => parseStack('demo', `[[tab]]\nname="a"\nresume="  "\n`)).toThrow(
     'resume must be true, false, or a command string',
   );
 });
 
-Deno.test('nesting decides which pane a split divides', () => {
+test('nesting decides which pane a split divides', () => {
   const nested = parseStack(
     'demo',
     `[[tab]]
@@ -231,17 +219,17 @@ name = "a"
 
   // Identical directions, different shapes: nested splits the pane above it,
   // flat splits the tab's main pane.
-  assertEquals(tabPanes(nested.tabs[0]).map((p) => [p.index, p.parent]), [
+  expect(tabPanes(nested.tabs[0]).map((p) => [p.index, p.parent])).toEqual([
     [1, 0],
     [2, 1],
   ]);
-  assertEquals(tabPanes(flat.tabs[0]).map((p) => [p.index, p.parent]), [
+  expect(tabPanes(flat.tabs[0]).map((p) => [p.index, p.parent])).toEqual([
     [1, 0],
     [2, 0],
   ]);
 });
 
-Deno.test('panes are numbered depth-first, parents before children', () => {
+test('panes are numbered depth-first, parents before children', () => {
   const stack = parseStack(
     'demo',
     `[[tab]]
@@ -258,16 +246,16 @@ name = "a"
   );
 
   const panes = tabPanes(stack.tabs[0]);
-  assertEquals(panes.map((p) => p.index), [1, 2, 3, 4]);
-  assertEquals(panes.map((p) => p.parent), [0, 1, 2, 0]);
-  assertEquals(panes.map((p) => p.depth), [0, 1, 2, 0]);
+  expect(panes.map((p) => p.index)).toEqual([1, 2, 3, 4]);
+  expect(panes.map((p) => p.parent)).toEqual([0, 1, 2, 0]);
+  expect(panes.map((p) => p.depth)).toEqual([0, 1, 2, 0]);
 
   // Every pane's parent is built before it — nothing splits a pane that
   // doesn't exist yet.
-  for (const p of panes) assert(p.parent < p.index);
+  for (const p of panes) expect(p.parent < p.index).toBe(true);
 });
 
-Deno.test('splits inherit dir down the nesting', () => {
+test('splits inherit dir down the nesting', () => {
   const stack = parseStack(
     'demo',
     `[[tab]]
@@ -281,12 +269,12 @@ dir = "/tab"
 `,
   );
   const [outer, inner] = tabPanes(stack.tabs[0]);
-  assertEquals(outer.split.dir, '/outer');
+  expect(outer.split.dir).toEqual('/outer');
   // The inner split follows its parent split, not the tab.
-  assertEquals(inner.split.dir, '/outer');
+  expect(inner.split.dir).toEqual('/outer');
 });
 
-Deno.test('paneCount counts the whole tree', () => {
+test('paneCount counts the whole tree', () => {
   const stack = parseStack(
     'demo',
     `[[tab]]
@@ -301,44 +289,38 @@ name = "b"
 `,
   );
   // tab a: main + 2 splits, tab b: main only
-  assertEquals(paneCount(stack), 4);
+  expect(paneCount(stack)).toEqual(4);
 });
 
-Deno.test('close is read off the stack', () => {
-  assertEquals(parseStack('demo', `close = true\n[[tab]]\nname = "a"\n`).close, true);
-  assertEquals(parseStack('demo', `close = false\n[[tab]]\nname = "a"\n`).close, false);
+test('close is read off the stack', () => {
+  expect(parseStack('demo', `close = true\n[[tab]]\nname = "a"\n`).close).toEqual(true);
+  expect(parseStack('demo', `close = false\n[[tab]]\nname = "a"\n`).close).toEqual(false);
   // Absent stays undefined so a flag can tell "unset" from "explicitly off".
-  assertEquals(parseStack('demo', `[[tab]]\nname = "a"\n`).close, undefined);
+  expect(parseStack('demo', `[[tab]]\nname = "a"\n`).close).toEqual(undefined);
 });
 
-Deno.test('close has to be a boolean', () => {
-  assertThrows(
-    () => parseStack('demo', `close = "yes"\n[[tab]]\nname = "a"\n`),
-    Error,
-    'close must be true or false',
-  );
+test('close has to be a boolean', () => {
+  expect(() => parseStack('demo', `close = "yes"\n[[tab]]\nname = "a"\n`)).toThrow(Error);
+  expect(() => parseStack('demo', `close = "yes"\n[[tab]]\nname = "a"\n`)).toThrow('close must be true or false');
 });
 
-Deno.test('stay is read off the stack', () => {
-  assertEquals(parseStack('demo', `stay = false\n[[tab]]\nname = "a"\n`).stay, false);
-  assertEquals(parseStack('demo', `stay = true\n[[tab]]\nname = "a"\n`).stay, true);
+test('stay is read off the stack', () => {
+  expect(parseStack('demo', `stay = false\n[[tab]]\nname = "a"\n`).stay).toEqual(false);
+  expect(parseStack('demo', `stay = true\n[[tab]]\nname = "a"\n`).stay).toEqual(true);
   // Undefined rather than true: the default lives in up.ts, and the file only
   // gets a say when it explicitly turns staying off.
-  assertEquals(parseStack('demo', `[[tab]]\nname = "a"\n`).stay, undefined);
+  expect(parseStack('demo', `[[tab]]\nname = "a"\n`).stay).toEqual(undefined);
 });
 
-Deno.test('stay has to be a boolean', () => {
-  assertThrows(
-    () => parseStack('demo', `stay = "yes"\n[[tab]]\nname = "a"\n`),
-    Error,
-    'stay must be true or false',
-  );
+test('stay has to be a boolean', () => {
+  expect(() => parseStack('demo', `stay = "yes"\n[[tab]]\nname = "a"\n`)).toThrow(Error);
+  expect(() => parseStack('demo', `stay = "yes"\n[[tab]]\nname = "a"\n`)).toThrow('stay must be true or false');
 });
 
-Deno.test('close and stay are not exclusive', () => {
+test('close and stay are not exclusive', () => {
   // Together they mean "select the launching tab, then close it", which is how
   // the selection ends up beside where you were instead of at the far end.
   const stack = parseStack('demo', `close = true\nstay = true\n[[tab]]\nname = "a"\n`);
-  assertEquals(stack.close, true);
-  assertEquals(stack.stay, true);
+  expect(stack.close).toEqual(true);
+  expect(stack.stay).toEqual(true);
 });

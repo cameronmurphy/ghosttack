@@ -1,7 +1,8 @@
-const enc = new TextEncoder();
+import { writeSync } from 'node:fs';
 
+/** Straight to fd 1, synchronously, so it lands before the pane's child starts. */
 const write = (s: string) => {
-  Deno.stdout.writeSync(enc.encode(s));
+  writeSync(1, s);
 };
 
 /**

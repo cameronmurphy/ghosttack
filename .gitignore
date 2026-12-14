@@ -3,3 +3,4 @@ build/
 dist/
 *.tmp-*
 .claude/worktrees/
+node_modules/

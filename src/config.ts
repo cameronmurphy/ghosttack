@@ -1,10 +1,10 @@
-import { parse as parseToml } from '@std/toml';
+import { readFile } from 'node:fs/promises';
 import { checkTint, colorEmoji } from './colors.ts';
 import { fail } from './errors.ts';
 import { expandHome, listStacks, stackPath } from './paths.ts';
 
 export const DIRECTIONS = ['right', 'left', 'up', 'down'] as const;
-export type Direction = typeof DIRECTIONS[number];
+export type Direction = (typeof DIRECTIONS)[number];
 
 /**
  * Whether a pane comes back when its process dies, and how.
@@ -77,10 +77,7 @@ export interface Stack {
 function checkResume(resume: unknown, where: string) {
   if (resume === undefined || typeof resume === 'boolean') return;
   if (typeof resume === 'string' && resume.trim() !== '') return;
-  fail(
-    `${where}: resume must be true, false, or a command string — got ` +
-      `${JSON.stringify(resume)}`,
-  );
+  fail(`${where}: resume must be true, false, or a command string — got ${JSON.stringify(resume)}`);
 }
 
 /**
@@ -90,7 +87,7 @@ function checkResume(resume: unknown, where: string) {
 export function parseStack(name: string, raw: string): Stack {
   let parsed: Record<string, unknown>;
   try {
-    parsed = parseToml(raw) as Record<string, unknown>;
+    parsed = Bun.TOML.parse(raw) as Record<string, unknown>;
   } catch (e) {
     fail(`${name}.toml is not valid TOML: ${(e as Error).message}`);
   }
@@ -171,13 +168,10 @@ export async function loadStack(name: string): Promise<Stack> {
   const path = stackPath(name);
   let raw: string;
   try {
-    raw = await Deno.readTextFile(path);
+    raw = await readFile(path, 'utf8');
   } catch {
     const known = await listStacks();
-    fail(
-      `no stack "${name}" (looked for ${path})` +
-        (known.length ? `\navailable: ${known.join(', ')}` : ''),
-    );
+    fail(`no stack "${name}" (looked for ${path})` + (known.length ? `\navailable: ${known.join(', ')}` : ''));
   }
   return parseStack(name, raw!);
 }
@@ -189,7 +183,7 @@ export function findTab(stack: Stack, name: string): Tab {
 }
 
 /** The tab's title: its name, with any icon in front. */
-export const tabTitle = (t: Tab): string => t.icon ? `${t.icon} ${t.name}` : t.name;
+export const tabTitle = (t: Tab): string => (t.icon ? `${t.icon} ${t.name}` : t.name);
 
 /** What a tab's main pane runs. null means an interactive shell. */
 export const tabCommand = (t: Tab): string | null => t.command ?? null;
@@ -222,12 +216,7 @@ export interface WalkedSplit {
  * Pre-order matters: a pane is always numbered — and so built — before any
  * pane that divides it.
  */
-export function* walkSplits(
-  splits: Split[],
-  parent = 0,
-  depth = 0,
-  counter = { n: 0 },
-): Generator<WalkedSplit> {
+export function* walkSplits(splits: Split[], parent = 0, depth = 0, counter = { n: 0 }): Generator<WalkedSplit> {
   for (const split of splits) {
     const index = ++counter.n;
     yield { split, index, parent, depth };

@@ -1,3 +1,4 @@
+import type { Subprocess } from 'bun';
 import { clearState, type PaneIdentity, type PaneState, writeState } from './state.ts';
 import { tint } from './term.ts';
 
@@ -21,14 +22,13 @@ export interface PaneOpts {
   identity: PaneIdentity;
 }
 
-function spawn(cmd: string[], dir: string): Deno.ChildProcess {
-  return new Deno.Command(cmd[0], {
-    args: cmd.slice(1),
+function spawn(cmd: string[], dir: string): Subprocess {
+  return Bun.spawn(cmd, {
     cwd: dir,
     stdin: 'inherit',
     stdout: 'inherit',
     stderr: 'inherit',
-  }).spawn();
+  });
 }
 
 /**
@@ -45,16 +45,14 @@ export async function runPane(o: PaneOpts): Promise<never> {
   const started = new Date().toISOString();
 
   const record = (pid: number | null, shell: boolean): Promise<void> =>
-    writeState(
-      {
-        ...o.identity,
-        supervisor: Deno.pid,
-        pid,
-        supervised: o.supervise,
-        shell,
-        started,
-      } satisfies PaneState,
-    );
+    writeState({
+      ...o.identity,
+      supervisor: process.pid,
+      pid,
+      supervised: o.supervise,
+      shell,
+      started,
+    } satisfies PaneState);
 
   const dress = () => {
     if (o.color) tint(o.color);
@@ -68,15 +66,16 @@ export async function runPane(o: PaneOpts): Promise<never> {
    * your version manager's shims. /bin/sh reads /etc/profile and ~/.profile
    * and nothing else, so a fish or zsh setup silently loses everything.
    */
-  const shell = o.shell ?? Deno.env.get('SHELL') ?? '/bin/sh';
+  const shell = o.shell ?? process.env.SHELL ?? '/bin/sh';
 
   /** Hand the pane over to an interactive shell and never come back. */
   const handOver = async (): Promise<never> => {
     const child = spawn([shell, '-l'], o.dir);
     await record(child.pid, true);
-    const status = await child.status;
+    // A signal death reports 128 + the signal number, as a shell would.
+    const code = await child.exited;
     await clearState(o.identity.key);
-    Deno.exit(status.code);
+    process.exit(code);
   };
 
   /**
@@ -90,7 +89,7 @@ export async function runPane(o: PaneOpts): Promise<never> {
   const finish = async (code: number): Promise<never> => {
     if (!o.keep) {
       await clearState(o.identity.key);
-      Deno.exit(code);
+      process.exit(code);
     }
     dress();
     return await handOver();
@@ -111,25 +110,17 @@ export async function runPane(o: PaneOpts): Promise<never> {
    * idle shell prompt closes the pane.
    */
   let interrupted = false;
-  try {
-    Deno.addSignalListener('SIGINT', () => {
-      interrupted = true;
-    });
-  } catch {
-    // Not listenable everywhere; best effort.
-  }
+  process.on('SIGINT', () => {
+    interrupted = true;
+  });
 
   // SIGTERM and SIGHUP mean something else is shutting us down. Leaving a
   // record behind would make a dead pane look alive; readState prunes those
   // anyway, but clearing up front keeps `ls` honest immediately.
   for (const sig of ['SIGTERM', 'SIGHUP'] as const) {
-    try {
-      Deno.addSignalListener(sig, () => {
-        clearState(o.identity.key).finally(() => Deno.exit(143));
-      });
-    } catch {
-      // Not all signals are listenable everywhere; best effort.
-    }
+    process.on(sig, () => {
+      clearState(o.identity.key).finally(() => process.exit(143));
+    });
   }
 
   if (o.command === null) return await handOver();
@@ -145,29 +136,26 @@ export async function runPane(o: PaneOpts): Promise<never> {
     const child = spawn([shell, '-l', '-c', cmd], o.dir);
     await record(child.pid, false);
 
-    const status = await child.status;
+    const code = await child.exited;
     const uptime = (Date.now() - startedAt) / 1000;
 
     // A clean exit means it was meant: /exit, Ctrl-D, or the job finished.
-    if (status.success) {
+    if (code === 0) {
       if (o.keep) console.error(`\nghosttack: ${o.label} finished.`);
       return await finish(0);
     }
 
     // You asked it to stop. Don't argue by starting it again.
-    if (interrupted) return await finish(status.code || 130);
+    if (interrupted) return await finish(code || 130);
 
     if (!o.supervise) {
-      console.error(`\nghosttack: ${o.label} exited (code ${status.code}).`);
-      return await finish(status.code || 1);
+      console.error(`\nghosttack: ${o.label} exited (code ${code}).`);
+      return await finish(code || 1);
     }
 
     if (uptime < MIN_UPTIME_SECONDS) {
-      console.error(
-        `\nghosttack: ${o.label} exited after ${uptime.toFixed(1)}s ` +
-          `(code ${status.code}) — not relaunching.`,
-      );
-      return await finish(status.code || 1);
+      console.error(`\nghosttack: ${o.label} exited after ${uptime.toFixed(1)}s (code ${code}) — not relaunching.`);
+      return await finish(code || 1);
     }
 
     dress();

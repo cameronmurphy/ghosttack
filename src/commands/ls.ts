@@ -17,10 +17,7 @@ export async function cmdLs(argv: string[]) {
   const names = only ? [only] : await listStacks();
 
   if (names.length === 0) {
-    console.log(
-      `ghosttack: no stacks in ${tilde(stackDir())}. ` +
-        `run \`ghosttack\` to start one.`,
-    );
+    console.log(`ghosttack: no stacks in ${tilde(stackDir())}. run \`ghosttack\` to start one.`);
     return;
   }
 
@@ -32,18 +29,12 @@ export async function cmdLs(argv: string[]) {
 
     for (const tab of stack.tabs) {
       const main = state.find((s) => s.key === paneKey(name, tab.name, 0));
-      console.log(
-        `  ${tabTitle(tab)}  [${status(main)}]  ${tabCommand(tab) ?? 'shell'}` +
-          `  ${tilde(tab.dir)}`,
-      );
+      console.log(`  ${tabTitle(tab)}  [${status(main)}]  ${tabCommand(tab) ?? 'shell'}  ${tilde(tab.dir)}`);
 
       // Indent by depth so the nesting in the config is the nesting shown.
       for (const { split, index, depth } of tabPanes(tab)) {
         const pane = state.find((s) => s.key === paneKey(name, tab.name, index));
-        console.log(
-          `    ${'  '.repeat(depth)}└─ ${split.direction}` +
-            `  [${status(pane)}]  ${split.command ?? 'shell'}`,
-        );
+        console.log(`    ${'  '.repeat(depth)}└─ ${split.direction}  [${status(pane)}]  ${split.command ?? 'shell'}`);
       }
     }
   }

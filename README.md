@@ -21,12 +21,6 @@ sudo install -m 755 ghosttack /usr/local/bin/ghosttack
 
 On an Intel Mac swap in `ghosttack-x86_64-apple-darwin`.
 
-Or run it straight from JSR:
-
-```shell
-deno install -Ag -n ghosttack jsr:@camurphy/ghosttack
-```
-
 The first `ghosttack` writes an example stack and explains itself.
 
 ## Usage
@@ -67,8 +61,6 @@ To check a download by hand:
 curl -fsSLO https://github.com/cameronmurphy/ghosttack/releases/latest/download/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
 ```
-
-Installed from JSR rather than a release binary? There's nothing to replace — re-run the `deno install` line above.
 
 ### Closing the tab you started from
 
@@ -167,8 +159,9 @@ mise install
 ```
 
 ```shell
-deno task verify   # fmt, lint, type check, tests
-deno task build    # dist/ghosttack
+bun install
+bun run verify   # format check, lint, type check, tests
+bun run build    # dist/ghosttack
 ```
 
 ## Licence

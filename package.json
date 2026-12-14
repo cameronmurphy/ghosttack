@@ -1,0 +1,22 @@
+{
+  "name": "@camurphy/ghosttack",
+  "version": "0.0.8",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run main.ts",
+    "check": "tsc --noEmit",
+    "test": "bun test ./tests",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "lint": "biome lint .",
+    "build": "bun build --compile --outfile dist/ghosttack main.ts",
+    "verify": "bun run format:check && bun run lint && bun run check && bun run test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

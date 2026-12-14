@@ -19,9 +19,14 @@ jobs:
 
     strategy:
       matrix:
-        target:
-          - aarch64-apple-darwin
-          - x86_64-apple-darwin
+        # target names the release asset, and installed binaries look for theirs
+        # by that name, so it stays a target triple. bun is the matching Bun target;
+        # baseline runs on every x86_64 Mac, not just those with AVX2.
+        include:
+          - target: aarch64-apple-darwin
+            bun: bun-darwin-arm64
+          - target: x86_64-apple-darwin
+            bun: bun-darwin-x64-baseline
 
     steps:
       - name: Checkout
@@ -33,10 +38,15 @@ jobs:
         uses: ./.github/actions/install
 
       - name: Build
+        run: bun build --compile --target ${{ matrix.bun }} --outfile dist/ghosttack-${{ matrix.target }} main.ts
+
+      # Bun only signs a binary built for the machine it runs on, so the x86_64
+      # cross-build comes out with a broken signature. Ad-hoc sign both, then
+      # check, so neither ships unsigned.
+      - name: Sign
         run: |
-          deno compile --allow-read --allow-write --allow-run --allow-env \
-            --allow-net=api.github.com,github.com,release-assets.githubusercontent.com,objects.githubusercontent.com \
-            --target ${{ matrix.target }} --output dist/ghosttack-${{ matrix.target }} main.ts
+          codesign --force --sign - dist/ghosttack-${{ matrix.target }}
+          codesign --verify --strict dist/ghosttack-${{ matrix.target }}
 
       - name: Upload compiled app
         uses: actions/upload-artifact@v7
@@ -71,24 +81,3 @@ jobs:
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --generate-notes
           gh release upload "$TAG" dist/ghosttack-* dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
-
-  publish:
-    if: startsWith(github.event.workflow_run.head_branch, 'v')
-    needs: build
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      id-token: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-
-      - name: Install
-        uses: ./.github/actions/install
-
-      - name: Publish to JSR
-        run: deno publish

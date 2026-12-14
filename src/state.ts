@@ -1,8 +1,8 @@
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { HOME } from './paths.ts';
 
 /** Overridable so tests can use a scratch directory. */
-const STATE_DIR = Deno.env.get('GHOSTTACK_STATE_DIR') ??
-  `${HOME}/.local/state/ghosttack`;
+const STATE_DIR = process.env.GHOSTTACK_STATE_DIR ?? `${HOME}/.local/state/ghosttack`;
 
 export interface PaneState {
   key: string;
@@ -24,10 +24,7 @@ export interface PaneState {
 }
 
 /** What a caller supplies; the rest is filled in as the pane runs. */
-export type PaneIdentity = Pick<
-  PaneState,
-  'key' | 'stack' | 'tab' | 'pane' | 'dir' | 'cmd'
->;
+export type PaneIdentity = Pick<PaneState, 'key' | 'stack' | 'tab' | 'pane' | 'dir' | 'cmd'>;
 
 export const paneKey = (stack: string, tab: string, pane: number): string => `${stack}.${tab}.${pane}`;
 
@@ -38,13 +35,13 @@ export const paneKey = (stack: string, tab: string, pane: number): string => `${
 const stateFile = (key: string) => `${STATE_DIR}/${encodeURIComponent(key)}.json`;
 
 export async function writeState(s: PaneState) {
-  await Deno.mkdir(STATE_DIR, { recursive: true });
-  await Deno.writeTextFile(stateFile(s.key), JSON.stringify(s, null, 2));
+  await mkdir(STATE_DIR, { recursive: true });
+  await writeFile(stateFile(s.key), JSON.stringify(s, null, 2));
 }
 
 export async function clearState(key: string) {
   try {
-    await Deno.remove(stateFile(key));
+    await rm(stateFile(key));
   } catch {
     // Already gone.
   }
@@ -53,9 +50,8 @@ export async function clearState(key: string) {
 export function isAlive(pid: number | null): boolean {
   if (pid === null) return false;
   try {
-    // Signal 0 isn't exposed by Deno.kill; SIGCONT is a no-op probe for a
-    // process that is already running.
-    Deno.kill(pid, 'SIGCONT');
+    // Signal 0 delivers nothing; it only asks whether the pid exists.
+    process.kill(pid, 0);
     return true;
   } catch {
     return false;
@@ -79,11 +75,11 @@ export async function readState(): Promise<PaneState[]> {
   const stale: string[] = [];
 
   try {
-    for await (const entry of Deno.readDir(STATE_DIR)) {
-      if (!entry.name.endsWith('.json')) continue;
-      const path = `${STATE_DIR}/${entry.name}`;
+    for (const name of await readdir(STATE_DIR)) {
+      if (!name.endsWith('.json')) continue;
+      const path = `${STATE_DIR}/${name}`;
       try {
-        const pane: PaneState = JSON.parse(await Deno.readTextFile(path));
+        const pane: PaneState = JSON.parse(await readFile(path, 'utf8'));
         if (isAlive(pane.supervisor)) alive.push(pane);
         else stale.push(path);
       } catch {
@@ -94,6 +90,6 @@ export async function readState(): Promise<PaneState[]> {
     return []; // no state directory yet
   }
 
-  await Promise.all(stale.map((p) => Deno.remove(p).catch(() => {})));
+  await Promise.all(stale.map((p) => rm(p).catch(() => {})));
   return alive.sort((a, b) => a.key.localeCompare(b.key));
 }

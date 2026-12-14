@@ -1,4 +1,4 @@
-#!/usr/bin/env -S deno run --allow-read --allow-write --allow-run --allow-env --allow-net=api.github.com,github.com,release-assets.githubusercontent.com,objects.githubusercontent.com
+#!/usr/bin/env bun
 /**
  * ghosttack — spin up a whole Ghostty workspace from one file.
  *
@@ -65,9 +65,7 @@ async function dispatch(args: string[]) {
 
     case 'pane':
       if (!rest[2]) {
-        throw new GhosttackError(
-          'pane needs a stack, a tab name and a split number.',
-        );
+        throw new GhosttackError('pane needs a stack, a tab name and a split number.');
       }
       return await cmdPane(rest[0], rest[1], rest[2]);
 
@@ -88,16 +86,14 @@ if (import.meta.main) {
   try {
     // Tabs and splits are built through Ghostty's AppleScript dictionary, which
     // is macOS-only. Say so plainly rather than failing at `osascript`.
-    if (Deno.build.os !== 'darwin') {
-      throw new GhosttackError(
-        'ghosttack is macOS only — it drives Ghostty through AppleScript.',
-      );
+    if (process.platform !== 'darwin') {
+      throw new GhosttackError('ghosttack is macOS only — it drives Ghostty through AppleScript.');
     }
-    await dispatch(Deno.args);
+    await dispatch(process.argv.slice(2));
   } catch (e) {
     if (e instanceof GhosttackError) {
       console.error(`ghosttack: ${e.message}`);
-      Deno.exit(1);
+      process.exit(1);
     }
     throw e;
   }

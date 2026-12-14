@@ -2,7 +2,7 @@
  * The starter stack written by the first run.
  *
  * Kept as a string rather than a sibling .toml so the compiled binary stays
- * self-contained — `deno compile` embeds this, but would not carry a loose
+ * self-contained — `bun build --compile` embeds this, but would not carry a loose
  * data file along with it.
  */
 export const EXAMPLE_STACK = `# ghosttack stack file.

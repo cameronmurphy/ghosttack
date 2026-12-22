@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const DIR = await mkdtemp(join(tmpdir(), 'ghosttack-state-'));
 process.env.GHOSTTACK_STATE_DIR = DIR;
 
-const { clearState, paneKey, readState, writeState } = await import('../src/state.ts');
+const { clearState, paneKey, parseEtime, readState, writeState } = await import('../src/state.ts');
 
 const pane = (
   key: string,
@@ -17,6 +17,7 @@ const pane = (
     pid: number | null;
     supervised: boolean;
     shell: boolean;
+    started: string;
   }> = {},
 ) => ({
   key,
@@ -29,7 +30,8 @@ const pane = (
   pid: null,
   supervised: false,
   shell: false,
-  started: '2026-08-06T00:00:00.000Z',
+  // Written now, as a supervisor that is running would have.
+  started: new Date().toISOString(),
   ...over,
 });
 
@@ -68,6 +70,27 @@ test('records from dead supervisors are pruned from disk', async () => {
   const left = readdirSync(DIR).sort();
   expect(left).toEqual(['alive.json']);
   await clearState('alive');
+});
+
+test('a pid reused by a newer process does not keep a pane alive', async () => {
+  // This test process is alive, but it started long after the record was
+  // written. That is what a reboot does to a leftover record.
+  await writeState(pane('reused', process.pid, { started: '2020-01-01T00:00:00.000Z' }));
+  await writeState(pane('alive', process.pid));
+
+  expect((await readState()).map((s) => s.key)).toEqual(['alive']);
+  expect(readdirSync(DIR)).toEqual(['alive.json']);
+  await clearState('alive');
+});
+
+test('ps elapsed times parse in every shape ps prints', () => {
+  expect(parseEtime('00:07')).toEqual(7);
+  expect(parseEtime('12:34')).toEqual(12 * 60 + 34);
+  expect(parseEtime('01:02:03')).toEqual(3600 + 2 * 60 + 3);
+  expect(parseEtime('3-04:05:06')).toEqual(3 * 86400 + 4 * 3600 + 5 * 60 + 6);
+  expect(parseEtime('  1:00 ')).toEqual(60);
+  expect(parseEtime('')).toEqual(null);
+  expect(parseEtime('soon')).toEqual(null);
 });
 
 test('corrupt records are discarded rather than crashing the read', async () => {

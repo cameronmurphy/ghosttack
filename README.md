@@ -33,6 +33,7 @@ ghosttack webapp --close       build it, then close the tab you ran this from
 ghosttack webapp --no-close    build it and keep that tab, whatever the stack says
 ghosttack webapp --no-stay     build it and leave the selection on the new tabs
 ghosttack webapp --stay        build it and keep that tab selected, whatever the stack says
+ghosttack webapp --duplicate   build every tab, even ones already open
 ghosttack ls [stack]           show stacks and which panes are live
 ghosttack restart [stack]      restart panes that come back
 ghosttack --self-update        replace this binary with the latest release
@@ -61,6 +62,24 @@ To check a download by hand:
 curl -fsSLO https://github.com/cameronmurphy/ghosttack/releases/latest/download/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
 ```
+
+### Running a stack again
+
+A stack only opens the tabs that aren't already running. Add a tab to a stack that's up, run it again, and you get the
+new tab with nothing else touched. Close a tab and running the stack brings it back. With nothing running, as at login,
+that's the whole stack.
+
+It only ever adds:
+
+- A tab that's already open is left as it is. New splits, and changes to its command or colour, need the tab reopened.
+- A tab you've removed from the file stays open, and ghosttack tells you so. A renamed tab counts as one removed and
+  one added.
+- `close = true` only applies when nothing in the stack was running, so topping up a stack from a tab you're working in
+  doesn't close it. `--close` still does.
+- If nothing needs opening, nothing happens, and nothing is closed either.
+
+`--duplicate` builds every tab regardless. The copies share their originals' records, so `ls` and `restart` only reach
+whichever copy started last.
 
 ### Closing the tab you started from
 

@@ -3,9 +3,11 @@ import { buildAppleScript } from '../applescript.ts';
 import { loadStack, paneCount } from '../config.ts';
 import { fail } from '../errors.ts';
 import { selfPath } from '../paths.ts';
+import { readState } from '../state.ts';
+import { planSync } from '../sync.ts';
 
 /** Flags `ghosttack <stack>` accepts. */
-const FLAGS = ['--dry-run', '--close', '--no-close', '--stay', '--no-stay'];
+const FLAGS = ['--dry-run', '--close', '--no-close', '--stay', '--no-stay', '--duplicate'];
 
 /**
  * Can this run act on the tab it was launched from?
@@ -35,14 +37,41 @@ export async function cmdUp(name: string, argv: string[]) {
   const refused = argv.includes('--no-close');
   const askedStay = argv.includes('--stay');
   const refusedStay = argv.includes('--no-stay');
+  const duplicate = argv.includes('--duplicate');
 
   if (asked && refused) fail('--close and --no-close contradict each other.');
   if (askedStay && refusedStay) fail('--stay and --no-stay contradict each other.');
 
   const stack = await loadStack(name);
 
+  // Open only what isn't running, so running a stack again after editing it
+  // opens the tabs that were added and leaves the rest alone. With nothing
+  // running, that is the whole stack.
+  let tabs = stack.tabs;
+  let running = false;
+  if (!duplicate) {
+    const { missing, partial, removed } = planSync(stack, await readState());
+    for (const { name: tab, down } of partial) {
+      console.error(`ghosttack: "${tab}" is open with ${down} pane(s) not running — reopen the tab to bring them up.`);
+    }
+    for (const tab of removed) {
+      console.error(`ghosttack: "${tab}" is open but no longer in ${name}.toml — leaving it alone.`);
+    }
+    if (missing.length === 0) {
+      console.error(`ghosttack: ${name} is already up. --duplicate builds another copy.`);
+      return;
+    }
+    tabs = missing;
+    running = missing.length < stack.tabs.length || removed.length > 0;
+  }
+  const build = { ...stack, tabs };
+
   // A flag decides this run; the stack file decides every run that doesn't say.
-  let closeOrigin = refused ? false : asked || stack.close === true;
+  //
+  // The file's close = true is for starting a stack: it clears away the tab
+  // that launched it, as at login. Topping up a stack that's already running
+  // is usually done from a tab you're working in, so only a flag closes that.
+  let closeOrigin = refused ? false : asked || (stack.close === true && !running);
 
   // On unless something says otherwise. Every `new tab` selects itself, so
   // building a stack drags the selection off whatever you were doing; putting
@@ -65,7 +94,7 @@ export async function cmdUp(name: string, argv: string[]) {
     }
   }
 
-  const script = buildAppleScript(selfPath(), stack, { closeOrigin, selectOrigin });
+  const script = buildAppleScript(selfPath(), build, { closeOrigin, selectOrigin });
 
   if (dryRun) {
     console.log(script);
@@ -87,5 +116,11 @@ export async function cmdUp(name: string, argv: string[]) {
     );
   }
 
-  console.log(`ghosttack: ${name} — ${stack.tabs.length} tab(s), ${paneCount(stack)} pane(s).`);
+  if (tabs.length === stack.tabs.length) {
+    console.log(`ghosttack: ${name} — ${tabs.length} tab(s), ${paneCount(build)} pane(s).`);
+  } else {
+    console.log(
+      `ghosttack: ${name} — opened ${tabs.map((t) => t.name).join(', ')} (${tabs.length} of ${stack.tabs.length} tabs).`,
+    );
+  }
 }
